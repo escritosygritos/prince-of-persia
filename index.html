@@ -55,71 +55,100 @@ label('The High Cistern',68,59,40,gold);
 label('←  →   Run       Shift   Walk / catch       Space   Jump       ↑   Pull up       ↓   Drop       R   Restart       D   Demo',84,1016,32,'#ffe4be');
 c=screenCanvas.getContext('2d');c.lineCap='round';
 var keys={},auto=true,t=0,p,queue=0;
-function reset(){p={x:170,y:831,v:0,u:0,d:1,state:'ground',i:0,phase:0,n:0};queue=0}
+function reset(){p={x:170,y:831,v:0,u:0,d:1,state:'ground',i:0,phase:0,n:0,grace:0,land:0};queue=0}
 reset();
 onkeydown=function(e){var n=e.keyCode;if([37,38,39,40,16,32,82,68].indexOf(n)<0)return;e.preventDefault();if(keys[n])return;
  if(auto||n===82||n===68){reset();auto=n===68}
  keys[n]=true;if(n===32||n===38)queue=8};
 onkeyup=function(e){keys[e.keyCode]=false};onblur=function(){keys={};queue=0};
 function step(){
- t++;p.n++;
+ t++;p.n++;if(p.land)p.land--;
  var s=p.state,f=floors[p.i],dir=auto?1:(keys[39]?1:0)-(keys[37]?1:0),walk=!auto&&keys[16],speed=walk?2:7;
  if(s==='finish'){if(auto&&p.n>95)reset();return}
  if(s==='hang'){
  var ease=sin(min(1,p.n/13)*PI/2);
  p.y=p.catchY+(f[2]+214-p.catchY)*ease;
  p.x=p.catchX+(p.edge-p.d*43-p.catchX)*ease;
- if(p.n<13)return;
+ if(p.n<13){if(keys[38])queue=5;return}
  if(!auto&&keys[40]){p.state='air';p.u=3;p.x-=p.d*18}
- else if(auto?p.n>32:keys[38]||queue){p.state='climb';p.n=queue=0}
+ else if(auto?p.n>23:keys[38]||queue){p.state='climb';p.n=queue=0}
  return}
  if(s==='climb'){
- var r=p.n/44;p.y=f[2]+214*(1-sin(r*PI/2));p.x=p.edge+p.d*(-43+87*r*r);
+ // Lift, shift weight onto the leading knee, then stand.
+ var r=p.n/44;
+ p.y=f[2]+214-132*smooth(r/.50)-82*smooth((r-.48)/.52);
+ p.x=p.edge+p.d*(-43+87*smooth((r-.22)/.78));
  if(p.n>=44){p.state='ground';p.n=0}return}
  if(s==='ground'){
- if(dir)p.d=dir;
- p.v+=max(-.55,min(.55,dir*speed-p.v));
+ if(dir&&dir*p.v>=0)p.d=dir;
+ var rate=dir*p.v<0?1.25:dir ? .76:.93;
+ p.v+=max(-rate,min(rate,dir*speed-p.v));
  if(auto&&p.i<2&&p.x>=f[1]-65)queue=5;
- if(queue){p.u=-13;p.state='air';queue=0}
+ if(queue){p.u=-13;p.state='air';p.n=p.grace=queue=0;if(dir&&abs(p.v)<3)p.v=dir*3}
  else{p.x+=p.v;p.phase+=abs(p.v)/39;
  if(walk)p.x=max(f[0]+7,min(f[1]-7,p.x));
- if(p.x<f[0]||p.x>f[1]){p.state='air';p.u=0}
+ if(p.x<f[0]||p.x>f[1]){p.state='air';p.n=0;p.grace=5;p.u=0}
  if(p.i===2&&p.x>1730){p.state='finish';p.n=p.v=0}
  }}
  else{
+ if(p.grace>0&&queue){p.u=-13;p.n=p.grace=queue=0}
+ if(p.grace)p.grace--;
  p.u+=.46;p.y+=p.u;p.x+=p.v;
  for(var i=0;i<3;i++){
  f=floors[i];var dy=p.y-f[2],edge=p.d>0?f[0]:f[1],dx=(edge-p.x)*p.d;
- if(p.u>=0&&dy>=0&&dy<=p.u+.01&&p.x>=f[0]&&p.x<=f[1]){p.y=f[2];p.state='ground';p.i=i;p.n=p.u=0;break}
- if(dx>=0&&dx<54&&dy>0&&dy<=222&&p.u>=0&&(auto||keys[16])&&!(keys[40]&&!auto)){
- p.state='hang';p.i=i;p.edge=edge;p.catchX=p.x;p.catchY=p.y;p.n=p.v=p.u=0;break}
- if(dx<=0&&dx>-9&&dy>0&&p.v*p.d>0){p.x=edge-p.d;p.v=0}
+ if(p.u>=0&&dy>=0&&dy<=p.u+.01&&p.x>=f[0]&&p.x<=f[1]){p.wall=false;p.y=f[2];p.state='ground';p.i=i;p.land=11;p.n=p.u=0;break}
+ if(dx>=0&&dx<59&&dy>=169&&dy<=222&&p.u>=0&&(auto||keys[16])&&!(keys[40]&&!auto)){
+ p.wall=false;p.state='hang';p.i=i;p.edge=edge;p.catchX=p.x;p.catchY=p.y;p.n=p.v=p.u=0;break}
+ if(dx<=34&&dx>-9&&dy>0&&p.v*p.d>0){p.x=edge-34*p.d;p.v=0;p.wall=true}
  }
  if(p.y>1230)reset()
  }
  p.x=max(15,min(1905,p.x));if(queue)queue--
 }
+function smooth(v){v=max(0,min(1,v));return v*v*(3-2*v)}
+function mix(a,b,r){return a+(b-a)*r}
 function actor(){
  c.save();c.translate(p.x,p.y);c.scale(p.d,1);
  var air=p.state==='air',hold=p.state==='hang'||p.state==='climb',run=abs(p.v)/7,
- swing=sin(p.phase)*run,h=-94+5*abs(swing)+2*sin(t/18),lean=run*17;
- if(hold){h=-88;lean=14}
+ swing=cos(p.phase)*run,h=-94+5*abs(swing)+2*sin(t/18),lean=run*17;
+ var climb=p.state==='climb'?p.n/44:0, tuck=sin(PI*climb);
+ h+=14*sin(PI*p.land/11);
+ if(hold){h=-88+35*tuck;lean=14+18*tuck}
+ var flight=air?smooth(p.n/7):0;
  var skin='#c47c51',linen='#d8b68b',hair='#251822';
  function leg(side){
- var a=side*swing,kx=10+37*a,ky=h+45,fx=60*a,fy=-7-34*max(0,-side*cos(p.phase))*run;
- if(!run)fx=side*15;
- if(air){kx=side===1?46:-19;ky=h+(side===1?7:44);fx=side===1?66:-63;fy=h+(side===1?47:59)}
- if(hold){
- var lift=p.state==='climb'?sin(PI*p.n/44):0;
- kx=side*14+15+lift*24;ky-=lift*33;fx=side*12+lift*21;fy=-6-side*6-lift*(side>0?58:18)
+ // One half-cycle travels 39 pi pixels. Keep the support foot stationary.
+ var cycle=(p.phase/(2*PI)+(side<0 ? .5:0))%1;
+ var stride=cycle<.5?1-4*cycle:2*smooth(2*cycle-1)-1;
+ var lift=cycle<.5?0:sin(PI*(2*cycle-1));
+ var fx=mix(side*15,61*stride,min(1,run*2)),fy=-7-38*lift*run;
+ if(air){
+ fx=mix(fx,side>0?52:-54,flight);fy=mix(fy,side>0?-46:-33,flight)
  }
+ if(hold){
+ var plant=side>0?smooth((climb-.24)/.32):smooth((climb-.64)/.34);
+ fx=mix(side*10,side*13,plant)+sin(PI*plant)*40;
+ fy=-7-6*side*(1-plant)-sin(PI*plant)*57
+ }
+ var length=Math.sqrt(fx*fx+(fy-h)*(fy-h))||1;
+ var bend=Math.sqrt(max(0,51*51-length*length/4));
+ var kx=fx/2+bend*(fy-h)/length,ky=(fy+h)/2-bend*fx/length;
  line(0,h,kx,ky,34,side>0?linen:'#957255');line(kx,ky,fx,fy-5,23,side>0?'#c7a27a':'#86654f');
  line(fx-4,fy,fx+16,fy+1,12,'#512c24')
  }
  function arm(side){
  var ax=lean,ay=h-52,ex=ax-39*side*swing,ey=ay+33,wx=ex+21-20*side*swing,wy=ey+26-run*31;
- if(air){ex=ax+side*36;ey=ay-4;wx=ex+side*33;wy=ey-22}
- if(hold&&(p.state==='hang'||p.n<26)){wx=(p.edge-p.x)*p.d+6;wy=floors[p.i][2]-p.y;ex=(ax+wx)/2-18;ey=(ay+wy)/2}
+ if(air){
+ var reach=p.wall?smooth((p.u-2)/8):0;
+ ex=mix(ex,ax+side*32,flight);ey=mix(ey,ay-5,flight);
+ wx=mix(wx,ax+side*63,flight);wy=mix(wy,ay-28,flight);
+ wx=mix(wx,42,reach);wy=mix(wy,-196,reach)
+ }
+ if(hold){
+ var grip=1-smooth((climb-.53)/.27);
+ wx=mix(wx,(p.edge-p.x)*p.d+6,grip);wy=mix(wy,floors[p.i][2]-p.y,grip);
+ ex=mix(ex,(ax+wx)/2-18,grip);ey=mix(ey,(ay+wy)/2,grip)
+ }
  line(ax,ay,ex,ey,17,skin);line(ex,ey,wx,wy,13,skin);dot(wx,wy,8,'#e19b68');line(ax,ay,(ax+ex)/2,(ay+ey)/2,24,linen)
  }
  arm(-1);leg(-1);leg(1);
