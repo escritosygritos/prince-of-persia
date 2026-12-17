@@ -1,6 +1,6 @@
 # Prince sprite sheet
 
-The user supplied a 1296 × 1323 inline image with a white background and a solid red rectangle at bottom right. The original file is pending. Store it unchanged as `references/prince.png`. Use **Load sprite sheet** in `index.html` to inspect the rows. The cell boundaries in the JavaScript array `rows` are estimates from the chat preview.
+The original [sprite sheet](prince.png) is preserved unchanged from the supplied ZIP (1296 × 1323). Use **Load sprite sheet** in `index.html` to inspect all 12 rows. The cell boundaries in the JavaScript array `rows` are provisional.
 
 | Row | User's animation guide |
 | --- | --- |
