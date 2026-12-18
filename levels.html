@@ -10,7 +10,7 @@ footer{font-size:13px;line-height:22px}#info{color:#9bd5c9;font:13px monospace}s
 </style>
 <header><strong>The Twelve Levels</strong><select id="choose" aria-label="Level"></select><span id="info"></span><button id="overview">Map · A</button><button id="restart">Restart · R</button></header>
 <canvas id="screen" width="1600" height="1000"></canvas>
-<footer id="help"><span><b>← →</b> Run</span><span><b>Shift</b> Step / catch / pick up / strike</span><span><b>↑ + ←/→</b> Standing jump</span><span><b>↑</b> Jump up / climb / enter exit / parry</span><span><b>↓</b> Descend / sheathe</span><span><b>Space</b> Jump forward</span><span><b>G</b> Floors</span><span><b>P</b> Pause</span><span><b>M</b> <span id="soundLabel">Mute</span></span><span><b>[ ]</b> Level</span></footer>
+<footer id="help"><span><b>← →</b> Run</span><span><b>Shift</b> Step / catch / pick up / strike</span><span><b>↑ + ←/→</b> Standing or running jump</span><span><b>↑</b> Jump up / climb / enter exit / parry</span><span><b>↓</b> Descend / sheathe</span><span><b>Space</b> Jump forward</span><span><b>G</b> Floors</span><span><b>P</b> Pause</span><span><b>M</b> <span id="soundLabel">Mute</span></span><span><b>[ ]</b> Level</span></footer>
 <script>
 var screenCanvas=document.getElementById('screen'),out=screenCanvas.getContext('2d'),help=document.getElementById('help');
 function fit(){var w=Math.min(innerWidth,Math.max(180,innerHeight-help.offsetHeight-66)*1.6);screenCanvas.style.width=w+'px';screenCanvas.style.height=w/1.6+'px'}
@@ -1086,6 +1086,10 @@ function movementTick(){
  edge=0;return
  }
  var x=px(),f=ground,want=edge||held;
+ // Keep the run cycle and use the same takeoff timing as Space.
+ if(u&&dir===facing&&(state==='run'||(state==='start'&&index>=3))){
+  jump=true;u=false
+ }
  // Only overlapping key presses count. A released direction may still be buffered.
  if(u&&state!=='standing'&&state!=='running'){
   jump=pivotJump=turnJump=lateJump=committed=false;
