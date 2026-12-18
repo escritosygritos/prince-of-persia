@@ -359,6 +359,7 @@ function swordInput(){
  up=down=jump=false;edge=0
 }
 function combatInput(){
+ if(duel&&mode!=='fight')duel=null;
  if(duel&&!sight(opponent)){duel=null;change('')}
  if(!duel&&!mode&&armed&&(!sheathed||attackTap)&&
     ['idle','run','start','stop','turn','careful'].indexOf(state)>=0){
@@ -393,7 +394,10 @@ function guardTurn(g){
   g.dir=px()<g.x?-1:1;
   if(dist<12&&duel){g.queue=[160,157];g.retreat=true}
   else if(!g.rest){
-   if(dist>=29)g.queue=[163,164,165];
+   // AUTO.S runwait/jumpwait: hold ground against an incoming run.
+   if(!duel&&dist>=35&&facing!==g.dir&&!mode&&(state==='run'||state==='running')){
+    if(dist<(state==='run'?40:50))g.queue=thrust.slice()
+   }else if(dist>=29)g.queue=[163,164,165];
    else if(!duel||duel.frame!==151&&duel.frame!==169&&Math.random()*256<75)
     g.queue=thrust.slice()
   }
@@ -426,6 +430,8 @@ function clearGuardMarkers(){
   c.drawImage(backdrop,x-120,b-14,32,14,x-40,b-14,64,14)
  })
 }
+var guardHands=[[3,42],[11,56],[3,50],[4,52],[22,36],[34,36],[7,40],[10,40],
+ [4,50],[28,41],[9,47],[16,62],[8,52],[20,48],[17,42],[4,37],[5,65],[5,45],[10,38],[10,38]];
 function drawGuard(g){
  var f=g.frame,id=!g.hp?1784:f===166?1779:f===150?1763:f>=170?1772:1752+f-150;
  var body=guardArt[id];if(!body)return;
@@ -434,8 +440,13 @@ function drawGuard(g){
  var left=-Math.round(body.width/2)-dx;
  c.drawImage(body,left,-body.height);
  if(g.hp&&f!==166&&f<172){
-  var blade=guardArt[f===154?718:711];
-  if(blade)c.drawImage(blade,left-blade.width+6,f===154?-body.height+11:-body.height+21)
+  // Hand offsets relative to each trimmed guard sprite and its baseline.
+  var hand=guardHands[id-1753],blade=guardArt[f===154?718:711];
+  if(blade&&hand){
+   c.save();c.translate(left+hand[0],-hand[1]);
+   if(f===150||f===161)c.rotate(1.15);
+   c.drawImage(blade,5-blade.width,-5);c.restore()
+  }
  }
  c.restore()
 }
@@ -972,7 +983,7 @@ function verticalEnd(z){
 function verticalFrame(){return ceiling||n<12?n:Math.max(12,n-4)}
 function actor(){
  var x=px(),i;
- if(duel)return drawDuel();
+ if(duel&&mode==='fight')return drawDuel();
  if(mode==='pickup')return showPickup();
  if(opening)return sprite(10,2,x,y,21);
  // Grounded recoil uses only frames 50–52.
@@ -1088,7 +1099,8 @@ function draw(){
   for(var a=0;a<w;a+=640)for(var b=0;b<h-6;b+=378)out.strokeRect(mx+a*scaleMap,my+b*scaleMap,640*scaleMap,378*scaleMap);
   out.strokeStyle='#f3b760';out.lineWidth=3;out.strokeRect(mx+ax*scaleMap,my+ay*scaleMap,640*scaleMap,378*scaleMap);
   function dot(x,y,color){out.beginPath();out.arc(mx+x*scaleMap,my+y*scaleMap,8,0,Math.PI*2);out.fillStyle=color;out.fill()}
-  level.guards.forEach(function(g){dot(g[0],g[1]*126-65,'#f15961')});
+  if(sentries.length)sentries.forEach(function(g){if(g.hp)dot(g.x,g.y-53,'#f15961')});
+  else level.guards.forEach(function(g){dot(g[0],g[1]*126-65,'#f15961')});
   grid.forEach(function(row,j){var q=row.indexOf('*');if(q>=0)dot(56+64*q,j*126+114,'#f1f54a')});
   dot(level.goal[0],level.goal[1]*126-40,'#ffd080');dot(px(),y-35,'#50ffff');
   out.font='24px Georgia';out.fillStyle='#f6d294';out.fillText('LEVEL '+level.id.toUpperCase()+'    /    '+w/640+' × '+Math.floor(h/378)+' ROOM GRID',24,45);
@@ -1110,7 +1122,7 @@ function draw(){
  if(armed){line(44,390,66,390,'#dbdbcd');box(49,387,2,7,'#ecb343')}
  for(var k=0;k<3;k++){box(598+k*12,385,8,8,k<health?'#ec5c4f':'#462d2b');box(599+k*12,386,4,1,'#e5b682')}
  c.fillStyle='#b3d8cf';
- c.fillText(won?'COMPLETE   /   ALL TWELVE LEVELS':mode==='out'?'R   RESTART    /    A   MAP':paused?(mode==='hang'?'HOLD UP + SHIFT AND PRESS P TO START':'PAUSED   /   P TO RESUME'):opened?'Find the gold marker and press UP':'Find the exit pressure plate',54,393);
+ c.fillText(won?'COMPLETE   /   ALL TWELVE LEVELS':mode==='out'?'R   RESTART    /    A   MAP':paused?(mode==='hang'?'HOLD UP + SHIFT AND PRESS P TO START':'PAUSED   /   P TO RESUME'):opened?'Find the gold marker and press UP':'Find the exit pressure plate',140,393);
  sentries.forEach(function(g){
   if(sight(g))for(var i=0;i<g.hp;i++)box(85+i*12,385,8,8,'#ecd34f')
  });
