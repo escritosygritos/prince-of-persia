@@ -1037,8 +1037,14 @@ function movementTick(){
  }
  else if(mode==='vertical'){
   if(n===12&&cell(px(),y-126)==='~')shake=12;
-  // Vertical jumps land on their takeoff point, including at open edges.
-  if(verticalFrame()>=18)change('')
+  // jumpup and highjump share hangdrop's final chx,3.
+  // Ease the three units into the descending crops before foot contact.
+  var phase=verticalFrame();
+  if(phase>=14&&phase<=16){
+   place(verticalEnd(approach+facing*U*(phase-13)))
+  }
+  if(phase>=16&&(px()<ground[0]||px()>ground[1]))return fall(facing*2);
+  if(phase>=18)change('')
  }else if(mode==='bump'||mode==='hardbump'){
   if(edge===-facing)exitDir=edge;
   if(mode==='bump'&&n>=3){
@@ -1204,6 +1210,10 @@ function sprite(row,id,x,bottom,anchor,dir){
 // Match seg006.c frame_table_kid to the cropped row 3 cells.
 var verticalCells=[1,2,3,4,5,6,7,8,9,11,12,13,14,17,18,19,20,21];
 var verticalAnchors=[12,12,12,13,13,13,13,15,17,27,21,17,15,13,12,14,14,15];
+function verticalEnd(z){
+ if(solidEnd(ground))z=Math.max(ground[0],Math.min(ground[1],z));
+ return gateLimit(approach,z,y)
+}
 function verticalFrame(){return ceiling||n<12?n:Math.max(12,n-4)}
 function drawVertical(){
  var frame=verticalFrame(),rise=[0,0,0,0,0,0,0,0,0,0,0,6,20,4,0,0,0,0][frame];
@@ -1213,7 +1223,7 @@ function drawVertical(){
   // Clip to the underside of the slab, including when the slab is a wall.
   c.beginPath();c.rect(approach-80,y-108,160,110);c.clip()
  }
- sprite(3,verticalCells[frame],approach,y-rise,verticalAnchors[frame]);
+ sprite(3,verticalCells[frame],px(),y-rise,verticalAnchors[frame]);
  c.restore()
 }
 function actor(){
