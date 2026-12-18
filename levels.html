@@ -252,8 +252,9 @@ function findLip(h,range){
  var best=null,dist=999;
  floors.forEach(function(f){
   if(f[2]!==h)return;
-  var d=(px()-f[facing===1?0:1])*facing;
-  if(d>=-range&&d<=40&&Math.abs(d)<dist&&clearTop(f)){best=f;dist=Math.abs(d)}
+  // Choose a lip ahead before applying the smooth handhold alignment.
+  var ahead=(f[facing===1?0:1]-px())*facing;
+  if(ahead>=-.01&&ahead<=range&&ahead<dist&&clearTop(f)){best=f;dist=ahead}
  });return best
 }
 function clearTop(f){
