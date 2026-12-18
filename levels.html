@@ -282,6 +282,7 @@ function loadLevel(i){
  surfaces();var im=new Image();backdrop=im;
  im.onload=function(){
   if(im!==backdrop)return;
+  prepareGateFloor();
   loading=false;warp(level.start[0],level.start[1]*126-12);
   if(level.id==='7'){facing=-1;grab(ground,'hang');paused=true}
   last=Date.now();draw()
@@ -352,6 +353,25 @@ function movingSlab(q,r,dy,offset){
   c.clip();c.drawImage(backdrop,x,b,114,33,x,b+offset,114,33)
  }
  c.restore()
+}
+// Removing the static portcullis from the maps also erased the floor
+// between its posts. Rebuild that wedge once, behind the moving bars.
+var gateFloor=document.createElement('canvas');
+gateFloor.width=39;gateFloor.height=21;
+function prepareGateFloor(){
+ if(!doors.length)return;
+ // Clean 39 x 21 floor samples in the supplied maps, aligned to the tile pattern.
+ var sample={'1':[1216,478],'2':[3521,604],'3':[576,478],'4':[577,100],
+  '5':[577,982],'6':[577,226],'7':[4928,730],'8':[576,100],
+  '9':[1088,856],'10':[1217,478],'11':[3713,604],'12a':[704,352]}[level.id];
+ var ctx=gateFloor.getContext('2d');
+ for(var row=0;row<21;row++){
+  var width=Math.min(39,42-2*row);
+  ctx.drawImage(backdrop,sample[0],sample[1]+row,width,1,0,row,width,1)
+ }
+}
+function drawGateFloors(ctx){
+ doors.forEach(function(g){ctx.drawImage(gateFloor,g.x,126*g.r+100)})
 }
 function drawFloor(){
  // A narrow lip distinguishes a raised panel in the local floor material.
@@ -806,6 +826,7 @@ function draw(){
   out.fillStyle='#070d12';out.fillRect(0,0,1600,1000);
   scaleMap=Math.min(1560/w,840/h);mx=(1600-w*scaleMap)/2;my=(1000-h*scaleMap)/2;
   out.imageSmoothingEnabled=true;out.drawImage(backdrop,mx,my,w*scaleMap,h*scaleMap);
+  out.save();out.translate(mx,my);out.scale(scaleMap,scaleMap);drawGateFloors(out);out.restore();
   out.lineWidth=1;out.strokeStyle='#ffffff35';
   for(var a=0;a<w;a+=640)for(var b=0;b<h-6;b+=378)out.strokeRect(mx+a*scaleMap,my+b*scaleMap,640*scaleMap,378*scaleMap);
   out.strokeStyle='#f3b760';out.lineWidth=3;out.strokeRect(mx+ax*scaleMap,my+ay*scaleMap,640*scaleMap,378*scaleMap);
@@ -819,6 +840,7 @@ function draw(){
  box(0,0,640,400,'#080e14');c.drawImage(backdrop,ax,ay,640,378,0,0,640,378);
  c.save();c.translate(-ax,-ay);
  entrance();
+ drawGateFloors(c);
  drawFloor();
  if(guides)floors.forEach(function(f){box(f[0],f[2],f[1]-f[0],2,'#52ffdf')});
  var gx=level.goal[0],gy=level.goal[1]*126-12;
