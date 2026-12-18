@@ -1086,28 +1086,7 @@ function movementTick(){
  edge=0;return
  }
  var x=px(),f=ground,want=edge||held;
- // A reversal must finish its slide before the jump can launch.
- var sliding=state==='slide'||(want===-facing&&(state==='run'||(state==='stop'&&index<3)));
- if(sliding&&u){turnJump=true;u=false}
- // Keep the run cycle and use the same takeoff timing as Space.
- if(u&&dir===facing&&(state==='run'||(state==='start'&&index>=3))){
-  jump=true;u=false
- }
- // Only overlapping key presses count. A released direction may still be buffered.
- if(u&&state!=='standing'&&state!=='running'){
-  jump=pivotJump=turnJump=lateJump=committed=false;
-  afterTurn=exitDir=0;takeoff=null;blocked=probe=false;
-  place(x);
-  if(dir){
-   edge=dir;precision=false;pivotJump=dir!==facing;jump=!pivotJump;
-   return motionTick()
-  }
-  upFloor=f;
-  var dest=findLip(y-126,64);
-  if(dest)return grab(dest,'reach');
-  ceiling=y<=114||cell(x,y-126)!==' ';
-  approach=x;return change('vertical')
- }
+ if(u&&dir&&state==='start'&&!want)edge=want=dir;
  // Preserve a Down tap while the turn or final careful step finishes.
  if(d&&(state==='turn'||state==='careful'))down=true;
  if(state==='idle'){
@@ -1117,15 +1096,29 @@ function movementTick(){
    if(Math.min(Math.abs(x-f[0]),Math.abs(x-f[1]))<=30&&!wallAt(x<f[0]+31?f[0]-5:f[1]+5,y))return grab(f,'descend');
    return change('duck')
   }
-  if(jump&&want===-facing){pivotJump=true;jump=false}
+  if(u)edge=want=dir;
+  if((u||jump)&&want===-facing){pivotJump=true;jump=false}
+  else if(u&&want===facing)jump=true;
+  else if(u){
+   upFloor=f;
+   var dest=findLip(y-126,64);
+   if(dest&&clearTop(dest))return grab(dest,'reach');
+   ceiling=y<=114||cell(x,y-126)!==' ';
+   approach=x;return change('vertical')
+  }
   if(want&&!(want===facing&&(precision||keys[16])))probe=false;
- }else if(state==='turn'&&jump){pivotJump=true;jump=false}
+ }else if(u&&state==='run'&&(dir||afterTurn)&&want!==-facing)jump=true;
+ else if((jump||u&&dir)&&state==='turn'){pivotJump=true;jump=false}
+ else if(u&&(state==='stop'||state==='careful'||state==='turn'||(!want&&(state==='start'||state==='run')))){
+  up=true;upDir=dir; // Carry the press through the last planted frame.
+ }else if(u&&want&&(state==='start'||state==='run'))jump=true;
  // runturn ends at runcyc7. Carry the jump command until full run.
- if(sliding){
-  turnJump=turnJump||jump;jump=false
+ if(state==='stop'&&want===-facing&&index<3)up=false;
+ if(state==='slide'||(state==='stop'&&want===-facing&&index<3)||(state==='run'&&want===-facing)){
+  turnJump=turnJump||jump||u||!!keys[38];jump=false
  }
  if(state==='run'&&afterTurn>0){
-  if(jump)turnJump=true;
+  if(jump||u)turnJump=true;
   afterTurn--
  }else afterTurn=0;
  // CTRL.S DoRunjump waits through the projected tile before takeoff.
@@ -1146,11 +1139,11 @@ function movementTick(){
  motionTick();
  if(before==='slide'&&state==='run')afterTurn=3;
  if(state==='slide'){
-  // Test the simulation position independently of crop registration.
-  var contact=px();
+  // The skid's visual contact differs from the untrimmed frame origin.
+  var contact=displayX()*U;
   var boundary=facing>0?f[1]:f[0];
   var solid=solidEnd(f);
-  // A flush shoe is safe.
+  // Compare the displayed skid contact at pixel precision. A flush shoe is safe.
   if(solid){
    if((Math.round(contact)-boundary)*facing>0)return wallImpact(boundary,false);
    return
