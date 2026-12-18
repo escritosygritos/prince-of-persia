@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><title>The Twelve Levels · Traversal study</title>
+<!doctype html><meta charset="utf-8"><title>The Twelve Levels · Playable demo</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080b10;color:#c5c6bf;font:14px Arial;text-align:center}
 header,footer{background:#10161d;display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:10px;border-block:1px solid #273038}
@@ -323,7 +323,7 @@ var guardStarts=[
  [[1636,492,-1,1],[3428,492,-1,3],[3684,366,-1,2]],
  [[987,114,1,7],[3364,492,-1,2],[5028,744,-1,3],[6244,492,-1,3]],
  [[2468,870,-1,3],[2615,240,1,3],[3748,1122,-1,1],[4772,492,-1,1]],
- [[868,744,-1,4],[1435,492,1,4],[2916,744,-1,3],[3603,492,1,3],[5028,492,-1,3]],
+ [[880,744,-1,4],[1435,492,1,4],[2916,744,-1,3],[3603,492,1,3],[5028,492,-1,3]],
  [[2468,492,-1,4],[4379,492,1,4],[5668,492,-1,3]],
  [],
  [[1188,114,-1,9]]
@@ -464,11 +464,13 @@ var bandSamples={4:[320,44],5:[4032,296],6:[3904,44],10:[768,296],11:[704,296]};
 function clearGuardMarkers(){
  sentries.forEach(function(g){
   var x=g.marker,b=g.y,dir=g.originalDir;
+  // Two palace map illustrations face opposite the simulation start.
+  if(level.id==='10'&&(x===880||x===3603))dir=-dir;
   if(x<camX-100||x>camX+740||b<camY||b>camY+480)return;
   var span=g.skill===5?53:46,band=bandSamples[level.id],floor=floorSamples[num];
   var left=x-Math.floor(span/2);
   // Keep the map's columns beside the torso and under the blade.
-  box(x-48,b-108,96,20,'black');
+  box(x-61,b-108,122,21,'black');
   box(left,b-88,span,74,'black');
   box(dir===1?x+15:x-60,b-42,45,24,'black');
   if(band)c.drawImage(backdrop,band[0]+(left%16),band[1],span,20,left,b-70,span,20);
@@ -484,12 +486,13 @@ function drawGuard(g){
  var dx=f===154?10:f===153?7:0;
  var left=-Math.round(body.width/2)-dx;
  c.drawImage(body,left,-body.height);
- if(g.hp&&f!==166&&f<172){
+ if(g.hp&&f<172){
   // Hand offsets relative to each trimmed guard sprite and its baseline.
-  var hand=guardHands[id-1753],blade=sceneArt[f===154?718:711];
+  var hand=f===166?[3,37]:guardHands[id-1753],blade=sceneArt[f===154?718:711];
   if(blade&&hand){
    c.save();c.translate(left+hand[0],-hand[1]);
    if(f===150||f===161)c.rotate(1.15);
+   if(f===166)c.rotate(-.26);
    c.drawImage(blade,5-blade.width,-5);c.restore()
   }
  }
@@ -735,7 +738,17 @@ function drawNearLayer(){
  function post(x,r,w){
   var b=r*126+6;
   if(x<camX-w||x>=camX+640||b<camY-120||b>camY+378)return;
-  c.drawImage(backdrop,x,b,w,119,x,b,w,119)
+  // The printed health markers sometimes cross a foreground pillar.
+  // Reuse an unobstructed post in the same tileset for those columns.
+  var clean=level.posts.find(function(p){
+   return sentries.every(function(g){return Math.abs(g.marker-p[0])>115||g.y!==p[1]*126+114})
+  });
+  var covered=sentries.some(function(g){
+   return g.y===b+108&&g.marker+62>x&&g.marker-62<x+w
+  });
+  if(clean&&covered&&w!==14){
+   c.drawImage(backdrop,clean[0]+(level.palace?0:2),clean[1]*126+6,w,119,x,b,w,119)
+  }else c.drawImage(backdrop,x,b,w,119,x,b,w,119)
  }
  level.posts.forEach(function(p){post(p[0]+(level.palace?0:2),p[1],level.palace?16:38)});
  level.rods.forEach(function(p){post(p[0],p[1],14)})
@@ -1234,7 +1247,9 @@ function draw(){
  box(0,0,640,400,'#080e14');c.drawImage(backdrop,ax,ay,640,378,0,0,640,378);
  c.save();c.translate(-ax,-ay);
  entrance();
- drawExit();clearGuardMarkers();clearItems();
+ clearGuardMarkers();clearItems();
+ if(level.id==='10')c.drawImage(backdrop,918,630,77,100,918,630,77,100);
+ drawExit();
  drawGateFloors(c);
  drawFloor();
  if(guides)floors.forEach(function(f){box(f[0],f[2],f[1]-f[0],2,'#52ffdf')});
@@ -1248,9 +1263,9 @@ function draw(){
  if(armed){line(44,390,66,390,'#dbdbcd');box(49,387,2,7,'#ecb343')}
  for(var k=0;k<3;k++){box(598+k*12,385,8,8,k<health?'#ec5c4f':'#462d2b');box(599+k*12,386,4,1,'#e5b682')}
  c.fillStyle='#b3d8cf';
- c.fillText(won?'COMPLETE   /   ALL TWELVE LEVELS':mode==='out'?'R   RESTART    /    A   MAP':paused?(mode==='hang'?'HOLD UP + SHIFT AND PRESS P TO START':'PAUSED   /   P TO RESUME'):opened?'Find the gold marker and press UP':'Find the exit pressure plate',140,393);
+ c.fillText(won?'COMPLETE   /   ALL TWELVE LEVELS':mode==='out'?'R   RESTART    /    A   MAP':paused?(mode==='hang'?'HOLD UP + SHIFT AND PRESS P TO START':'PAUSED   /   P TO RESUME'):opened?'Find the gold marker and press UP':'Find the exit pressure plate',154,393);
  sentries.forEach(function(g){
-  if(sight(g))for(var i=0;i<g.hp;i++)box(85+i*12,385,8,8,'#ecd34f')
+  if(sight(g))for(var i=0;i<g.hp;i++)box(76+i*10,385,8,8,'#ecd34f')
  });
  if(guides)c.fillText((mode||state).toUpperCase(),500,393);
  out.drawImage(stage,0,0,1600,1000)
