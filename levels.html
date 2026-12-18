@@ -10,7 +10,7 @@ footer{font-size:13px;line-height:22px}#info{color:#9bd5c9;font:13px monospace}s
 </style>
 <header><strong>The Twelve Levels</strong><select id="choose" aria-label="Level"></select><span id="info"></span><button id="overview">Map · A</button><button id="restart">Restart · R</button></header>
 <canvas id="screen" width="1600" height="1000"></canvas>
-<footer id="help"><span><b>← →</b> Run</span><span><b>Shift</b> Step / catch / pick up / strike</span><span><b>↑</b> Climb / enter exit / parry</span><span><b>↓</b> Descend / sheathe</span><span><b>Space</b> Jump</span><span><b>G</b> Floors</span><span><b>P</b> Pause</span><span><b>M</b> <span id="soundLabel">Mute</span></span><span><b>[ ]</b> Level</span></footer>
+<footer id="help"><span><b>← →</b> Run</span><span><b>Shift</b> Step / catch / pick up / strike</span><span><b>↑</b> Jump up / climb / enter exit / parry</span><span><b>↓</b> Descend / sheathe</span><span><b>Space</b> Jump forward</span><span><b>G</b> Floors</span><span><b>P</b> Pause</span><span><b>M</b> <span id="soundLabel">Mute</span></span><span><b>[ ]</b> Level</span></footer>
 <script>
 var screenCanvas=document.getElementById('screen'),out=screenCanvas.getContext('2d'),help=document.getElementById('help');
 function fit(){var w=Math.min(innerWidth,Math.max(180,innerHeight-help.offsetHeight-66)*1.6);screenCanvas.style.width=w+'px';screenCanvas.style.height=w/1.6+'px'}
@@ -275,7 +275,7 @@ function warp(x,b){
   if(d<best){best=d;ground=f;p=z}
  });
  var f=ground;spawn(1);opening=false;ground=f;y=f[2];place(p);approach=p;releaseLip=null;
- facing=p-f[0]<f[1]-p?1:-1;won=false;atlas=false;mapButton.textContent='Map · A';jumpOrigin=null;
+ facing=p-f[0]<f[1]-p?1:-1;won=false;atlas=false;mapButton.textContent='Map · A';
 }
 function loadLevel(i,carry){
  if(carry)entryHealth=maxHealth;
@@ -1008,7 +1008,7 @@ function gravity(){
  }
  if(y>level.grid.length*126+54)die()
 }
-var jumpOrigin=null;
+
 function wallImpact(limit,hardHit){
   takeoff=null;turnJump=false;afterTurn=exitDir=0;
   place(limit-facing*(hardHit?1:4)*U);
@@ -1016,13 +1016,6 @@ function wallImpact(limit,hardHit){
 }
 function movementTick(){
  if(shake)shake--;var u=up,d=down;up=down=false;
- // Allow the second arrow to arrive one animation tick later.
- if(jumpOrigin&&n===0&&(mode==='vertical'||mode==='reach')&&keys[38]&&edge){
-  var input=edge;
-  ground=jumpOrigin;y=ground[2];change('');edge=input;
-  if(edge===facing)jump=true;else pivotJump=true
- }
- jumpOrigin=null;
  if(mode){
  clock++;n++;
  if(mode==='duck'){
@@ -1037,14 +1030,8 @@ function movementTick(){
  }
  else if(mode==='vertical'){
   if(n===12&&cell(px(),y-126)==='~')shake=12;
-  // jumpup and highjump share hangdrop's final chx,3.
-  // Ease the three units into the descending crops before foot contact.
-  var phase=verticalFrame();
-  if(phase>=14&&phase<=16){
-   place(verticalEnd(approach+facing*U*(phase-13)))
-  }
-  if(phase>=16&&(px()<ground[0]||px()>ground[1]))return fall(facing*2);
-  if(phase>=18)change('')
+  // Vertical jumps land on their takeoff point, including at open edges.
+  if(verticalFrame()>=18)change('')
  }else if(mode==='bump'||mode==='hardbump'){
   if(edge===-facing)exitDir=edge;
   if(mode==='bump'&&n>=3){
@@ -1086,6 +1073,17 @@ function movementTick(){
  edge=0;return
  }
  var x=px(),f=ground,want=edge||held;
+ // Up has no path into the horizontal jump buffers, even during
+ // a skid or a turn. Preserve the current footing and cancel momentum.
+ if(u&&state!=='standing'&&state!=='running'){
+  jump=pivotJump=turnJump=lateJump=committed=false;
+  afterTurn=exitDir=0;takeoff=null;blocked=probe=false;
+  place(x);
+  var dest=findLip(y-126,64);
+  if(dest)return grab(dest,'reach');
+  ceiling=y<=114||cell(x,y-126)!==' ';
+  approach=x;return change('vertical')
+ }
  // Preserve a Down tap while the turn or final careful step finishes.
  if(d&&(state==='turn'||state==='careful'))down=true;
  if(state==='idle'){
@@ -1095,28 +1093,15 @@ function movementTick(){
    if(Math.min(Math.abs(x-f[0]),Math.abs(x-f[1]))<=30&&!wallAt(x<f[0]+31?f[0]-5:f[1]+5,y))return grab(f,'descend');
    return change('duck')
   }
-  if(u&&want===-facing){pivotJump=true;jump=false}
-  else if(u&&want===facing)jump=true;
-  else if(u){
-   jumpOrigin=f;
-   var dest=findLip(y-126,64);
-   if(dest&&clearTop(dest))return grab(dest,'reach');
-   ceiling=floors.some(function(a){return a[2]===y-126&&x>=a[0]&&x<=a[1]});
-   approach=x;return change('vertical')
-  }
+  if(jump&&want===-facing){pivotJump=true;jump=false}
   if(want&&!(want===facing&&(precision||keys[16])))probe=false;
- }else if(u&&state==='run'&&want!==-facing)jump=true;
- else if(u&&state==='turn'){pivotJump=true;jump=false}
- else if(u&&(state==='stop'||state==='careful'||state==='turn'||(!want&&(state==='start'||state==='run')))){
-  up=true; // Carry the press through the last planted frame.
- }else if(u&&want&&(state==='start'||state==='run'))jump=true;
+ }else if(state==='turn'&&jump){pivotJump=true;jump=false}
  // runturn ends at runcyc7. Carry the jump command until full run.
- if(state==='stop'&&want===-facing&&index<3)up=false;
  if(state==='slide'||(state==='stop'&&want===-facing&&index<3)||(state==='run'&&want===-facing)){
-  turnJump=turnJump||jump||u||!!keys[38];jump=false
+  turnJump=turnJump||jump;jump=false
  }
  if(state==='run'&&afterTurn>0){
-  if(jump||u)turnJump=true;
+  if(jump)turnJump=true;
   afterTurn--
  }else afterTurn=0;
  // CTRL.S DoRunjump waits through the projected tile before takeoff.
@@ -1203,11 +1188,23 @@ function sprite(row,id,x,bottom,anchor,dir){
  var im=images[row][id-1];c.save();c.translate(Math.round(x),Math.round(bottom));c.scale(-(dir||facing),1);c.drawImage(im,-Math.round(anchor==null?im.width/2:anchor),-im.height);c.restore()
 }
 // SEQTABLE highjump repeats frame 79 five times before hangdrop.
-function verticalEnd(z){
- if(solidEnd(ground))z=Math.max(ground[0],Math.min(ground[1],z));
- return gateLimit(approach,z,y)
-}
+// SDLPoP seqtbl.c jumpup/highjump -> hangdrop. Frame 79 is
+// displayed once at a ceiling and five times in unobstructed space.
+// Match seg006.c frame_table_kid to the cropped row 3 cells.
+var verticalCells=[1,2,3,4,5,6,7,8,9,11,12,13,14,17,18,19,20,21];
+var verticalAnchors=[12,12,12,13,13,13,13,15,17,27,27,26,26,13,12,14,14,15];
 function verticalFrame(){return ceiling||n<12?n:Math.max(12,n-4)}
+function drawVertical(){
+ var frame=verticalFrame(),rise=[0,0,0,0,0,0,0,0,0,0,0,6,20,4,0,0,0,0][frame];
+ if(!ceiling&&frame===12)rise+=[0,8,12,12,8][n-12];
+ c.save();
+ if(ceiling){
+  // Clip to the underside of the slab, including when the slab is a wall.
+  c.beginPath();c.rect(approach-80,y-108,160,110);c.clip()
+ }
+ sprite(3,verticalCells[frame],approach,y-rise,verticalAnchors[frame]);
+ c.restore()
+}
 function actor(){
  if(mode==='stairs')return drawStairs();
  var x=px(),i;
@@ -1237,22 +1234,11 @@ function actor(){
  if(mode==='land')return sprite(5,Math.min(5,3+n),x,y,17);
  if(mode==='out')return sprite(5,15,x,y);
  if(mode==='rise')return sprite(5,6+n,x,y,[17,17,22,23,22,20,14,12][n]);
- if(mode==='reach'||mode==='vertical'){
-  var reaching=mode==='reach',j=reaching?n:verticalFrame(),dy=[0,0,0,0,0,0,0,0,0,0,0,6,20,22,12,6,0,0][j];
-  if(reaching&&n===12)dy=14;
-  if(!reaching&&j>=10&&j<=13)dy=[3,9,15,16][j-10];
-  var id=[2,3,4,5,6,7,8,9,10,11,12,13,14,16,18,19,20,21][j];
-  if(reaching)return sprite(3,id,x,y+126-dy,n===13?21:null);
-  if(!ceiling&&n>=10&&n<=19){
-   id=n===10||n===19?12:13;
-   dy=[3,13,21,26,28,26,21,13,3,0][n-10]
-  }
-  // Toe pixel in each trimmed cell. Interpolate between planted positions
-  // independently of the three discrete collision steps on descent.
-  var toe=[0,0,0,0,4,4,9,10,10,23,18,17,26,0,2,0,5,5,8,7][id-2];
-  var end=verticalEnd(approach+facing*3*U);
-  var progress=Math.max(0,Math.min(1,(n-9)/(ceiling?7:10)));
-  return sprite(3,id,approach+(end-approach)*progress,y-dy,toe+9)
+ if(mode==='vertical')return drawVertical();
+ if(mode==='reach'){
+  var id=[2,3,4,5,6,7,8,9,10,11,12,13,14,16][n];
+  var dy=[0,0,0,0,0,0,0,0,0,0,0,6,14,22][n];
+  return sprite(3,id,x,y+126-dy,n===13?21:null)
  }
  if(mode==='fall'){
   // SEQTABLE fall1 / jumpfall / rjumpfall 102-105, freefall loops 106.
