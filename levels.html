@@ -10,7 +10,7 @@ footer{font-size:13px;line-height:22px}#info{color:#9bd5c9;font:13px monospace}s
 </style>
 <header><strong>The Twelve Levels</strong><select id="choose" aria-label="Level"></select><span id="info"></span><button id="overview">Map · A</button><button id="restart">Restart · R</button></header>
 <canvas id="screen" width="1600" height="1000"></canvas>
-<footer id="help"><span><b>← →</b> Run</span><span><b>Shift</b> Step / catch / pick up / strike</span><span><b>↑</b> Jump up / climb / enter exit / parry</span><span><b>↓</b> Descend / sheathe</span><span><b>Space</b> Jump forward</span><span><b>G</b> Floors</span><span><b>P</b> Pause</span><span><b>M</b> <span id="soundLabel">Mute</span></span><span><b>[ ]</b> Level</span></footer>
+<footer id="help"><span><b>← →</b> Run</span><span><b>Shift</b> Step / catch / pick up / strike</span><span><b>↑ + ←/→</b> Standing jump</span><span><b>↑</b> Jump up / climb / enter exit / parry</span><span><b>↓</b> Descend / sheathe</span><span><b>Space</b> Jump forward</span><span><b>G</b> Floors</span><span><b>P</b> Pause</span><span><b>M</b> <span id="soundLabel">Mute</span></span><span><b>[ ]</b> Level</span></footer>
 <script>
 var screenCanvas=document.getElementById('screen'),out=screenCanvas.getContext('2d'),help=document.getElementById('help');
 function fit(){var w=Math.min(innerWidth,Math.max(180,innerHeight-help.offsetHeight-66)*1.6);screenCanvas.style.width=w+'px';screenCanvas.style.height=w/1.6+'px'}
@@ -227,7 +227,7 @@ function px(){return root*U}
 function place(x){root=x/U;enter('idle',root)}
 function change(s){if(s==="pull"){exitDir=0;exitCareful=false}mode=s;n=0;jump=lateJump=false;edge=0;precision=false}
 function spawn(i){
- pivotJump=false;setStride(64);
+ upDir=0;upFloor=null;pivotJump=false;setStride(64);
  if(voices)silence(true);
  reset(i===1?1:-1,(i===1?137:479)/U);ground=floors[(i-1)*2];y=ground[2];change('');opening=i===1;up=down=blocked=probe=false;recoilPress=afterTurn=0;turnJump=committed=lethal=false;takeoff=null;health=maxHealth;shake=0;paused=false
 }
@@ -885,7 +885,7 @@ function tick(){
   if(n===32)nextSection();
   return
  }
- if(!mode&&up&&opened&&exitState>=30&&Math.abs(px()-level.goal[0])<48&&y===level.goal[1]*126-12){
+ if(!mode&&up&&!upDir&&opened&&exitState>=30&&Math.abs(px()-level.goal[0])<48&&y===level.goal[1]*126-12){
   if(exitOffset[num]===null)nextSection();
   else{change('stairs');up=false;playCue('footstep')}
   return
@@ -1014,8 +1014,14 @@ function wallImpact(limit,hardHit){
   place(limit-facing*(hardHit?1:4)*U);
   change(hardHit?'hardbump':'bump');
 }
+var upDir=0,upFloor=null;
 function movementTick(){
- if(shake)shake--;var u=up,d=down;up=down=false;
+ if(shake)shake--;var u=up,d=down,dir=upDir;upDir=0;up=down=false;
+ // Allow the two key presses to straddle one animation tick.
+ if(upFloor&&dir&&n===0&&(mode==='vertical'||mode==='reach')){
+  u=true;ground=upFloor;y=ground[2];place(approach);change('')
+ }
+ upFloor=null;
  if(mode){
  clock++;n++;
  if(mode==='duck'){
@@ -1073,12 +1079,16 @@ function movementTick(){
  edge=0;return
  }
  var x=px(),f=ground,want=edge||held;
- // Up has no path into the horizontal jump buffers, even during
- // a skid or a turn. Preserve the current footing and cancel momentum.
+ // Only overlapping key presses count. A released direction may still be buffered.
  if(u&&state!=='standing'&&state!=='running'){
   jump=pivotJump=turnJump=lateJump=committed=false;
   afterTurn=exitDir=0;takeoff=null;blocked=probe=false;
   place(x);
+  if(dir){
+   edge=dir;precision=false;pivotJump=dir!==facing;jump=!pivotJump;
+   return motionTick()
+  }
+  upFloor=f;
   var dest=findLip(y-126,64);
   if(dest)return grab(dest,'reach');
   ceiling=y<=114||cell(x,y-126)!==' ';
@@ -1438,11 +1448,13 @@ onkeydown=function(e){
  if(mode==='stairs')return;
  if(k===32||k>=37&&k<=40)opening=false;
  if(k===37||k===39){precision=e.shiftKey;held=edge=k===37?-1:1}
- if(k===38)up=true;if(k===40)down=true;
+ if(k===38){up=true;upDir=held}
+ if((k===37||k===39)&&(up||upFloor)&&keys[38])upDir=held;
+ if(k===40)down=true;
  if(k===32&&!mode&&state!=='running'&&state!=='standing')jump=true
 };
 onkeyup=function(e){var k=e.keyCode;keys[k]=false;if(k===37||k===39)held=keys[39]?1:keys[37]?-1:0};
-onblur=function(){attackTap=false;keys={};exitDir=0;exitCareful=false;recoilPress=afterTurn=0;turnJump=false;up=down=lateJump=jump=precision=false;held=edge=0};
+onblur=function(){upDir=0;upFloor=null;attackTap=false;keys={};exitDir=0;exitCareful=false;recoilPress=afterTurn=0;turnJump=false;up=down=lateJump=jump=precision=false;held=edge=0};
 // Keep the accelerated opening cadence. Leave the rotation at 80 ms.
 function poseMs(){
  return skid()?96:state==='slide'&&index<3?80/1.2:80}
