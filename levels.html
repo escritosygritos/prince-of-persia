@@ -295,7 +295,7 @@ var doors,traps,rattle,plateTimers;
 function mechanisms(){
  plateTimers={};rattle={};
  doors=level.gates.map(function(g){return {x:g[0],r:g[1],id:g[2],height:g[3]*116,position:g[3]*188,motion:0}});
- traps=level.spikes.map(function(s){return {x:57+64*s[0],y:114+126*s[1],height:0,time:0}})
+ traps=level.spikes.map(function(s){return {x:57+64*s[0],y:114+126*s[1],height:0,phase:0}})
 }
 // SUBS.S STARTKID steps on the closing plate in room 5.
 function startGates(){
@@ -364,16 +364,42 @@ function shakeFloor(r){
  }
  if(sound)playCue('tile moving '+(1+clock%3))
 }
+// BGDATA.S frames 1–5 extend, 6–9 retract. MOVER.S uses the
+// high bit for the extended countdown and 255 for jammed spikes.
+var spikeHeights=[0,8,17,26,36,44,36,17,8,0];
+function advanceSpikes(s){
+ if(!s.phase||s.phase===255)return;
+ if(s.phase>128)s.phase=s.phase===129?6:s.phase-1;
+ else if(s.phase===5)s.phase=143;
+ else if(s.phase===9)s.phase=0;
+ else s.phase++;
+ s.height=spikeHeights[s.phase>128?5:s.phase]
+}
+function aboveTrap(s){
+ if(Math.abs(px()-s.x)>=32+4*U||y>s.y)return false;
+ // CTRLSUBS.S CHECKSPIKES looks down through empty tiles in this room.
+ var row=Math.max(0,Math.ceil((y-114)/126)),target=(s.y-114)/126;
+ if(Math.floor(row/3)!==Math.floor(target/3))return false;
+ for(;row<target;row++)if(cell(s.x,114+row*126)!==' ')return false;
+ return true
+}
+function checkSpikes(s,landed){
+ if(mode==='out'||s.phase===255)return;
+ if(aboveTrap(s)){
+  if(!s.phase){s.phase=1;s.height=spikeHeights[1];playCue('spikes')}
+  else if(s.phase>128)s.phase=143
+ }
+ if(y!==s.y||Math.abs(px()-s.x)>=32)return;
+ // CTRL.S CHECKIMPALE checks cycle frames 7–14 and landing frames
+ // 26/43. Starting, braking and careful steps are safe.
+ var rising=s.phase>0&&s.phase<5;
+ if((!mode&&state==='run'&&rising)||(landed&&(rising||s.phase>128))){
+  s.phase=255;s.height=44;health=0;place(s.x);change('out');
+  silence(false);playCue('something spiked')
+ }
+}
 function animateWorld(feet,landed){
- traps.forEach(function(s){
-  var d=Math.abs(px()-s.x),near=d<66&&y<=s.y&&y>s.y-100;
-  if(near){if(!s.time)playCue('spikes');s.time=12}
-  else if(s.time)s.time--;
-  s.height=Math.max(0,Math.min(44,s.height+(s.time?14:-4)));
-  if(d<29&&y===s.y&&mode!=='out'&&feet&&(landed||!mode&&/^(start|run|slide|stop|running|standing)$/.test(state))){
-   die();playCue('something spiked')
-  }
- });
+ traps.forEach(function(s){checkSpikes(s,landed)});
  Object.keys(rattle).forEach(function(k){if(!--rattle[k])delete rattle[k]});
  broken.forEach(function(b){
   if(b.done)return;
@@ -468,6 +494,7 @@ function tick(){
  }
  // TOPCTRL.S advances transitional objects before character controls.
  doors.forEach(advanceGate);
+ traps.forEach(advanceSpikes);
  Object.keys(plateTimers).forEach(function(id){
   if(--plateTimers[id]<2)delete plateTimers[id]
  });
@@ -481,6 +508,18 @@ function tick(){
    var hardGate=(state==='running'||state==='standing')&&lift[state][index]>0;
    wallImpact(limit+facing*(hardGate?1:4)*U,hardGate);playCue('touching a wall')
   }
+ }
+ // COLL.S CHECKGATE displaces a stationary overlapping actor by five
+ // world units on the side they occupy. A gate never waits for clearance.
+ if(mode==='duck'||!mode&&(state==='idle'||state==='turn')){
+  doors.forEach(function(g){
+   var plane=g.x+18,d=px()-plane;
+   if(y!==114+126*g.r||Math.abs(d)>=12||Math.abs(from-plane)>=12||!gateBars(g))return;
+   var dest=px()+(d<0?-5:5)*U;
+   if(wallAt(dest,y))dest=px()+(d<0?5:-5)*U;
+   place(dest);playCue('touching a wall');
+   if(ground&&(dest<ground[0]||dest>ground[1]))fall(0)
+  })
  }
  var feet=!mode&&!(lift[state]&&lift[state][index])||mode==='land'||mode==='duck';
  var j=Math.round((y+12)/126)-1,k=Math.floor((px()-25)/64),key=j+','+k;
@@ -685,11 +724,11 @@ function movementTick(){
  motionTick();
  if(before==='slide'&&state==='run')afterTurn=3;
  if(state==='slide'){
-  // The skid's visual contact differs from the untrimmed frame origin.
+  // Test the simulation position independently of crop registration.
   var contact=px();
   var boundary=facing>0?f[1]:f[0];
   var solid=solidEnd(f);
-  // Compare the displayed skid contact at pixel precision. A flush shoe is safe.
+  // A flush shoe is safe.
   if(solid){
    if((Math.round(contact)-boundary)*facing>0)return wallImpact(boundary,false);
    return
