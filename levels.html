@@ -1086,6 +1086,9 @@ function movementTick(){
  edge=0;return
  }
  var x=px(),f=ground,want=edge||held;
+ // A reversal must finish its slide before the jump can launch.
+ var sliding=state==='slide'||(want===-facing&&(state==='run'||(state==='stop'&&index<3)));
+ if(sliding&&u){turnJump=true;u=false}
  // Keep the run cycle and use the same takeoff timing as Space.
  if(u&&dir===facing&&(state==='run'||(state==='start'&&index>=3))){
   jump=true;u=false
@@ -1118,7 +1121,7 @@ function movementTick(){
   if(want&&!(want===facing&&(precision||keys[16])))probe=false;
  }else if(state==='turn'&&jump){pivotJump=true;jump=false}
  // runturn ends at runcyc7. Carry the jump command until full run.
- if(state==='slide'||(state==='stop'&&want===-facing&&index<3)||(state==='run'&&want===-facing)){
+ if(sliding){
   turnJump=turnJump||jump;jump=false
  }
  if(state==='run'&&afterTurn>0){
